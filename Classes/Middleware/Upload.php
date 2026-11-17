@@ -14,6 +14,7 @@ use FelixNagel\Pluploadfe\Exception\InvalidArgument;
 use FelixNagel\Pluploadfe\Exception\InvalidArgumentException;
 use FelixNagel\Pluploadfe\Utility\Filesystem;
 use FelixNagel\Pluploadfe\Utility\FileValidation;
+use FelixNagel\Pluploadfe\Utility\UploadHash;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -66,6 +67,14 @@ class Upload implements MiddlewareInterface
             }
 
             $this->uid = (int)$uid;
+
+            // Make sure the configuration record is used by a rendered plugin
+            $hash = $request->getQueryParams()[UploadHash::PARAMETER_NAME]
+                ?? $request->getParsedBody()[UploadHash::PARAMETER_NAME] ?? '';
+            if (!is_string($hash) || !UploadHash::validate($this->uid, $hash)) {
+                throw new InvalidArgument\InvalidConfigurationException('Configuration record not found or invalid.');
+            }
+
             $this->configuration = $this->getUploadConfig($this->uid);
             $this->feUserObj = $request->getAttribute('frontend.user');
 
@@ -111,7 +120,7 @@ class Upload implements MiddlewareInterface
             ],
         ];
 
-        if ($this->configuration['save_session']) {
+        if (!empty($this->configuration['save_session'])) {
             $this->updateDataInSession($data, 'messages');
         }
 

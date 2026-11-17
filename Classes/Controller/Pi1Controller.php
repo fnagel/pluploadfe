@@ -11,6 +11,7 @@ namespace FelixNagel\Pluploadfe\Controller;
 
 use FelixNagel\Pluploadfe\Exception\Exception;
 use FelixNagel\Pluploadfe\Utility\Frontend;
+use FelixNagel\Pluploadfe\Utility\UploadHash;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Attribute\AsAllowedCallable;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -115,7 +116,10 @@ class Pi1Controller extends AbstractPlugin
 
         // Fill marker array
         $markerArray = $this->getDefaultMarker();
-        $markerArray['###UPLOAD_FILE###'] = Frontend::getSiteUrl().'index.php?tx_pluploadfe='.$this->configUid;
+        $markerArray['###UPLOAD_FILE###'] = Frontend::getSiteUrl().'index.php?'.http_build_query([
+            'tx_pluploadfe' => $this->configUid,
+            UploadHash::PARAMETER_NAME => UploadHash::generate($this->configUid),
+        ]);
 
         // Replace markers in the template
         // @extensionScannerIgnoreLine

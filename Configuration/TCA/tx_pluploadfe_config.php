@@ -160,8 +160,7 @@ return [
         'access' => [
             'showitem' => '
 				starttime,
-				endtime,
-				--linebreak--, fe_group',
+				endtime',
         ],
     ],
 ];
