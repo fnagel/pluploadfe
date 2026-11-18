@@ -16,9 +16,10 @@ use TYPO3\CMS\Core\Attribute\AsAllowedCallable;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Domain\Repository\PageRepository;
 use TYPO3\CMS\Core\Page\PageRenderer;
-use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
+use TYPO3\CMS\Core\SystemResource\Publishing\SystemResourcePublisherInterface;
+use TYPO3\CMS\Core\SystemResource\Publishing\UriGenerationOptions;
+use TYPO3\CMS\Core\SystemResource\SystemResourceFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
-use TYPO3\CMS\Core\Utility\PathUtility;
 
 /**
  * Plugin 'pluploadfe_pi1' for the 'pluploadfe' extension.
@@ -171,13 +172,27 @@ class Pi1Controller extends AbstractPlugin
         $markerArray['###UID###'] = $this->uid;
         // @extensionScannerIgnoreLine
         $markerArray['###LANGUAGE###'] = $this->getLanguage()->getTypo3Language();
-        $markerArray['###EXTDIR_PATH###'] = Frontend::getSiteUrl().PathUtility::stripPathSitePrefix(
-            ExtensionManagementUtility::extPath($this->extKey)
-        );
+        $markerArray['###RESOURCES_PATH###'] = $this->getPublicResourcesUri();
         $markerArray['###FILE_EXTENSIONS###'] = implode(',', $extensionsArray);
         $markerArray['###FILE_MAX_SIZE###'] = $maxFileSizeInBytes;
 
         return $markerArray;
+    }
+
+    /**
+     * Get the public URI of the "Resources/Public" folder (without trailing slash).
+     */
+    protected function getPublicResourcesUri(): string
+    {
+        $resource = GeneralUtility::makeInstance(SystemResourceFactory::class)
+            ->createPublicResource('EXT:'.$this->extKey.'/Resources/Public/');
+        $uri = GeneralUtility::makeInstance(SystemResourcePublisherInterface::class)->generateUri(
+            $resource,
+            $this->getRequest(),
+            new UriGenerationOptions(absoluteUri: true, cacheBusting: false)
+        );
+
+        return rtrim((string)$uri, '/');
     }
 
     /**
