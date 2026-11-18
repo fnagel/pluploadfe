@@ -159,7 +159,12 @@ class Pi1Controller extends AbstractPlugin
      */
     protected function getDefaultMarker(): array
     {
-        $extensionsArray = GeneralUtility::trimExplode(',', $this->configuration['extensions'], true);
+        // Allow alphanumeric characters only, as the extensions are rendered in an inline script (prevent XSS)
+        $extensionsArray = array_filter(preg_replace(
+            '/[^a-zA-Z0-9]/',
+            '',
+            GeneralUtility::trimExplode(',', $this->configuration['extensions'], true)
+        ));
         $maxFileSizeInBytes = (GeneralUtility::getMaxUploadFileSize() * 1024) - 1024;
 
         $markerArray = [];
