@@ -51,6 +51,15 @@
 			<trans-unit id="tx_pluploadfe_config.feuser_required">
 				<source>Authenticated frontend user needed</source>
 			</trans-unit>
+			<trans-unit id="tx_pluploadfe_config.max_file_size">
+				<source>Maximum file size</source>
+			</trans-unit>
+			<trans-unit id="tx_pluploadfe_config.max_file_size.description">
+				<source>Maximum size of each uploaded file, including chunked uploads, e.g. "512M", "1G" or "800K". Empty or 0 = no limit (PHP limits still apply).</source>
+			</trans-unit>
+			<trans-unit id="tx_pluploadfe_config.max_file_size.invalid">
+				<source>Invalid maximum file size "%s", the value has not been saved. Use a number with an optional unit K, M or G, e.g. "512M".</source>
+			</trans-unit>
 			<trans-unit id="tx_pluploadfe_config.obscure_dir">
 				<source>Obscure path (random directory)</source>
 			</trans-unit>

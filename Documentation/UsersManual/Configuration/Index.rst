@@ -70,6 +70,22 @@ Reference for the configuration record (table `tx_pluploadfe_config`).
 .. container:: table-row
 
    Property
+         max\_file\_size
+
+   Data type
+         string (file size with optional unit K, M or G)
+
+   Description
+         Maximum size of each uploaded file, including chunked uploads,
+         empty or 0 = no limit (PHP limits still apply to each request)
+
+   Default
+         512M
+
+
+.. container:: table-row
+
+   Property
          feuser\_required
 
    Data type

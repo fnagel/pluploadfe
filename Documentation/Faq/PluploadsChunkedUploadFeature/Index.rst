@@ -36,5 +36,13 @@ is expensive regarding performance (DB request, FE user check, etc.).
 Enable the `chunk_size` option in your template:
 https://github.com/fnagel/mailfiles/blob/fa7eb29683b5441eb827f358cec7ff035d9cb854/Resources/Private/Templates/template.html#L22C39-L22C41
 
-Disable the `max_file_size` option in your template:
-https://github.com/fnagel/mailfiles/blob/fa7eb29683b5441eb827f358cec7ff035d9cb854/Resources/Private/Templates/template.html#L32
+Use the `###FILE_MAX_SIZE_TOTAL###` marker (maximum file size of the configuration record) for the `max_file_size`
+filter option in your template, as `###FILE_MAX_SIZE###` is the PHP limit of a single request:
+
+.. code-block:: javascript
+
+   chunk_size: '###FILE_MAX_SIZE###',
+   filters: {
+       max_file_size: '###FILE_MAX_SIZE_TOTAL###',
+       // ...
+   },

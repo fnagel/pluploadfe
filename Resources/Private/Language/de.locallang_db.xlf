@@ -48,6 +48,15 @@
 			<trans-unit id="tx_pluploadfe_config.feuser_required">
 				<target>Authentifizierter Frontend Benutzer erforderlich</target>
 			</trans-unit>
+			<trans-unit id="tx_pluploadfe_config.max_file_size">
+				<target>Maximale Dateigröße</target>
+			</trans-unit>
+			<trans-unit id="tx_pluploadfe_config.max_file_size.description">
+				<target>Maximale Größe jeder hochgeladenen Datei, auch bei Teil-Uploads (Chunks), z.B. "512M", "1G" oder "800K". Leer oder 0 = keine Begrenzung (PHP-Limits gelten weiterhin).</target>
+			</trans-unit>
+			<trans-unit id="tx_pluploadfe_config.max_file_size.invalid">
+				<target>Ungültige maximale Dateigröße "%s", der Wert wurde nicht gespeichert. Erlaubt ist eine Zahl mit optionaler Einheit K, M oder G, z.B. "512M".</target>
+			</trans-unit>
 			<trans-unit id="tx_pluploadfe_config.obscure_dir">
 				<target>Pfad verschleiern (zufälliger Ordner)</target>
 			</trans-unit>

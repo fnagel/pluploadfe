@@ -15,11 +15,20 @@
 			<trans-unit id="pluploadfe_error_invalid_upload_directory">
 				<source>Invalid upload directory!</source>
 			</trans-unit>
-			<trans-unit id="pluploadfe_error_invalid_file">
+			<trans-unit id="pluploadfe_error_invalid_file_extension">
 				<source>File extension is not allowed!</source>
 			</trans-unit>
 			<trans-unit id="pluploadfe_error_invalid_mime_type">
 				<source>File mime type is not allowed!</source>
+			</trans-unit>
+			<trans-unit id="pluploadfe_error_invalid_file_size">
+				<source>File is too large!</source>
+			</trans-unit>
+			<trans-unit id="pluploadfe_error_invalid_chunk">
+				<source>Upload failed, please try again!</source>
+			</trans-unit>
+			<trans-unit id="pluploadfe_error_rate_limit_exceeded">
+				<source>Too many uploads, please try again later!</source>
 			</trans-unit>
 		</body>
 	</file>

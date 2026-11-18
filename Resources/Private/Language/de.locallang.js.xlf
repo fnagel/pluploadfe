@@ -15,11 +15,20 @@
 			<trans-unit id="pluploadfe_error_invalid_upload_directory">
 				<target>Ordner zum Dateiupload nicht gefunden!</target>
 			</trans-unit>
-			<trans-unit id="pluploadfe_error_invalid_file">
+			<trans-unit id="pluploadfe_error_invalid_file_extension">
 				<target>Die Dateierweiterung ist nicht erlaubt!</target>
 			</trans-unit>
 			<trans-unit id="pluploadfe_error_invalid_mime_type">
 				<target>Der Dateityp ist nicht erlaubt!</target>
+			</trans-unit>
+			<trans-unit id="pluploadfe_error_invalid_file_size">
+				<target>Die Datei ist zu groß!</target>
+			</trans-unit>
+			<trans-unit id="pluploadfe_error_invalid_chunk">
+				<target>Upload fehlgeschlagen, bitte versuchen Sie es erneut!</target>
+			</trans-unit>
+			<trans-unit id="pluploadfe_error_rate_limit_exceeded">
+				<target>Zu viele Uploads, bitte versuchen Sie es später erneut!</target>
 			</trans-unit>
 		</body>
 	</file>

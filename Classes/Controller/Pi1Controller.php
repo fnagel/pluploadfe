@@ -10,6 +10,7 @@ namespace FelixNagel\Pluploadfe\Controller;
  */
 
 use FelixNagel\Pluploadfe\Exception\Exception;
+use FelixNagel\Pluploadfe\Utility\FileValidation;
 use FelixNagel\Pluploadfe\Utility\Frontend;
 use FelixNagel\Pluploadfe\Utility\UploadHash;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
@@ -81,7 +82,7 @@ class Pi1Controller extends AbstractPlugin
      */
     protected function getUploadConfig()
     {
-        $select = 'extensions';
+        $select = 'extensions, max_file_size';
         $table = 'tx_pluploadfe_config';
         $where = $this->getFeEnableFields($table);
 
@@ -97,7 +98,8 @@ class Pi1Controller extends AbstractPlugin
             $this->templateHtml !== '' &&
             $this->configUid > 0 &&
             is_array($this->configuration) &&
-            $this->configuration['extensions'] !== ''
+            $this->configuration['extensions'] !== '' &&
+            FileValidation::isValidFileSizeMeasurement((string)$this->configuration['max_file_size'])
         ) {
             return true;
         }
@@ -179,6 +181,10 @@ class Pi1Controller extends AbstractPlugin
         $markerArray['###RESOURCES_PATH###'] = $this->getPublicResourcesUri();
         $markerArray['###FILE_EXTENSIONS###'] = implode(',', $extensionsArray);
         $markerArray['###FILE_MAX_SIZE###'] = $maxFileSizeInBytes;
+        // Total file size limit (including chunked uploads) of the configuration record (0: no limit)
+        $markerArray['###FILE_MAX_SIZE_TOTAL###'] = FileValidation::getFileSizeInBytes(
+            (string)$this->configuration['max_file_size']
+        );
 
         return $markerArray;
     }

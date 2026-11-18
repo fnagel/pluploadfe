@@ -12,6 +12,7 @@ namespace FelixNagel\Pluploadfe\Middleware;
 use FelixNagel\Pluploadfe\Exception\AuthenticationException;
 use FelixNagel\Pluploadfe\Exception\InvalidArgument;
 use FelixNagel\Pluploadfe\Exception\InvalidArgumentException;
+use FelixNagel\Pluploadfe\Exception\RateLimitExceededException;
 use FelixNagel\Pluploadfe\Utility\Filesystem;
 use FelixNagel\Pluploadfe\Utility\FileValidation;
 use FelixNagel\Pluploadfe\Utility\UploadHash;
@@ -22,6 +23,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Http\JsonResponse;
+use TYPO3\CMS\Core\RateLimiter\RateLimiterFactory;
 use TYPO3\CMS\Core\Log\LogManager;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -37,7 +39,24 @@ class Upload implements MiddlewareInterface
      */
     public const SESSION_KEY_PREFIX = 'tx_pluploadfe_';
 
+    /**
+     * Rate limiter ID, can be overridden via $GLOBALS['TYPO3_CONF_VARS']['SYS']['rateLimiter']['pluploadfe-upload']
+     */
+    public const RATE_LIMITER_ID = 'pluploadfe-upload';
+
+    protected ?ServerRequestInterface $request = null;
+
     protected bool $chunkedUpload = false;
+
+    /**
+     * Index of the current chunk (zero based)
+     */
+    protected int $chunk = 0;
+
+    /**
+     * Total number of chunks (0 or 1 if not chunked)
+     */
+    protected int $chunks = 0;
 
     protected ?FrontendUserAuthentication $feUserObj = null;
 
@@ -67,6 +86,7 @@ class Upload implements MiddlewareInterface
             }
 
             $this->uid = (int)$uid;
+            $this->request = $request;
 
             // Make sure the configuration record is used by a rendered plugin
             $hash = $request->getQueryParams()[UploadHash::PARAMETER_NAME]
@@ -87,6 +107,8 @@ class Upload implements MiddlewareInterface
             ]);
         } catch (AuthenticationException $exception) {
             return $this->getResponse($this->getErrorResponseContent($exception), 403);
+        } catch (RateLimitExceededException $exception) {
+            return $this->getResponse($this->getErrorResponseContent($exception), 429);
         } catch (InvalidArgumentException $exception) {
             return $this->getResponse($this->getErrorResponseContent($exception), 410);
         } catch (\Throwable $exception) {
@@ -170,20 +192,80 @@ class Upload implements MiddlewareInterface
         }
 
         // One file or chunked?
-        $this->chunkedUpload = (isset($_REQUEST['chunks']) && (int) $_REQUEST['chunks'] > 1);
+        $this->chunk = max(0, (int)($_REQUEST['chunk'] ?? 0));
+        $this->chunks = max(0, (int)($_REQUEST['chunks'] ?? 0));
+        $this->chunkedUpload = $this->chunks > 1;
+
+        if ($this->chunk > 0 && $this->chunk >= $this->chunks) {
+            throw new InvalidArgument\InvalidChunkException('Invalid chunk.');
+        }
 
         // Check file extension
         FileValidation::checkFileExtension($this->getFileName(), $this->configuration['extensions']);
 
-        // Get upload path
-        $this->uploadPath = $this->getUploadDir(
-            $this->configuration['upload_path'],
-            $this->getUserDirectory(),
-            $this->configuration['obscure_dir']
-        );
-        Filesystem::createFolder($this->uploadPath);
+        if ($this->chunk > 0) {
+            // Continue a chunked upload
+            $this->uploadPath = $this->getChunkedUploadPath();
+        } else {
+            // A new file upload starts
+            $this->checkRateLimit();
+
+            $this->uploadPath = $this->getUploadDir(
+                $this->configuration['upload_path'],
+                $this->getUserDirectory(),
+                $this->configuration['obscure_dir']
+            );
+        }
 
         $this->uploadFile();
+    }
+
+    /**
+     * Limit the number of started file uploads per IP address.
+     */
+    protected function checkRateLimit(): void
+    {
+        $limiter = GeneralUtility::makeInstance(RateLimiterFactory::class)->createRequestBasedLimiter(
+            $this->request,
+            [
+                'id' => self::RATE_LIMITER_ID,
+                'policy' => 'sliding_window',
+                'limit' => 100,
+                'interval' => '1 hour',
+            ]
+        );
+
+        if (!$limiter->consume()->isAccepted()) {
+            throw new RateLimitExceededException('Too many uploads, please try again later.');
+        }
+    }
+
+    /**
+     * Get upload path of the chunked upload in progress and make sure the chunk is the expected one.
+     */
+    protected function getChunkedUploadPath(): string
+    {
+        $state = $this->getSessionData('chunk');
+
+        if (!is_array($state)
+            || ($state['name'] ?? null) !== $this->getFileName()
+            || ($state['chunks'] ?? null) !== $this->chunks
+            || ($state['next'] ?? null) !== $this->chunk
+            || !file_exists($state['path'].DIRECTORY_SEPARATOR.$this->getFileName().'.part')
+        ) {
+            $this->saveDataInSession(null, 'chunk');
+            throw new InvalidArgument\InvalidChunkException('Invalid chunk.');
+        }
+
+        return $state['path'];
+    }
+
+    /**
+     * Maximum file size in bytes (0: no limit)
+     */
+    protected function getMaxFileSize(): int
+    {
+        return FileValidation::getFileSizeInBytes((string)$this->configuration['max_file_size']);
     }
 
     protected function getFeUser(): FrontendUserAuthentication
@@ -239,6 +321,10 @@ class Upload implements MiddlewareInterface
             throw new InvalidArgument\InvalidConfigurationException('Missing allowed file extension configuration.');
         }
 
+        if (!FileValidation::isValidFileSizeMeasurement((string)$this->configuration['max_file_size'])) {
+            throw new InvalidArgument\InvalidConfigurationException('Invalid maximum file size configuration.');
+        }
+
         if (!Filesystem::isPathValid($this->configuration['upload_path'])) {
             throw new InvalidArgument\InvalidUploadDirectoryException('Upload directory not valid.');
         }
@@ -250,7 +336,7 @@ class Upload implements MiddlewareInterface
     protected function getUploadConfig(int $configUid): array
     {
         $context = GeneralUtility::makeInstance(Context::class);
-        $select = 'uid, upload_path, extensions, feuser_required, feuser_field, save_session, obscure_dir, check_mime';
+        $select = 'uid, upload_path, extensions, feuser_required, feuser_field, save_session, obscure_dir, check_mime, max_file_size';
         $table = 'tx_pluploadfe_config';
         $where = $table.'.hidden = 0';
         $where .= ' AND '.$table.'.starttime <= '.$context->getPropertyFromAspect('date', 'timestamp');
@@ -297,15 +383,6 @@ class Upload implements MiddlewareInterface
      */
     protected function getUploadDir(string $path, string $subDirectory = '', bool $obscure = false): string
     {
-        if ($this->chunkedUpload) {
-            $chunkedPath = $this->getSessionData('chunk_path');
-            if ($chunkedPath && file_exists($chunkedPath.DIRECTORY_SEPARATOR.$this->getFileName().'.part')) {
-                return $chunkedPath;
-            }
-            // Reset session
-            $this->saveDataInSession(null, 'chunk_path');
-        }
-
         // Make sure we have no trailing slash
         $path = GeneralUtility::dirname($path);
 
@@ -318,6 +395,8 @@ class Upload implements MiddlewareInterface
         if ($obscure) {
             $path = $path.DIRECTORY_SEPARATOR.Filesystem::getRandomDirName(20);
         }
+
+        Filesystem::createFolder($path);
 
         return $path;
     }
@@ -333,15 +412,18 @@ class Upload implements MiddlewareInterface
      */
     protected function uploadFile(): void
     {
-        // Get additional parameters
-        $chunk = isset($_REQUEST['chunk']) ? (int) $_REQUEST['chunk'] : 0;
-        $chunks = isset($_REQUEST['chunks']) ? (int) $_REQUEST['chunks'] : 0;
-
         // Clean the fileName for security reasons
         $filePath = $this->uploadPath.DIRECTORY_SEPARATOR.$this->getFileName();
+        $partFilePath = $filePath.'.part';
 
-        // Open temp file
-        if (!$out = @fopen(sprintf('%s.part', $filePath), $chunks !== 0 ? 'ab' : 'wb')) {
+        // Size of the already uploaded chunks
+        $size = 0;
+        if ($this->chunk > 0) {
+            $size = (int)filesize($partFilePath);
+        }
+
+        // Open temp file: only append when continuing a chunked upload
+        if (!$out = @fopen($partFilePath, $this->chunk > 0 ? 'ab' : 'wb')) {
             throw new InvalidArgumentException('Failed to open output stream.', 102);
         }
 
@@ -358,7 +440,18 @@ class Upload implements MiddlewareInterface
             throw new InvalidArgumentException('Failed to open input stream.', 101);
         }
 
+        $maxSize = $this->getMaxFileSize();
         while ($buff = fread($in, 4096)) {
+            $size += strlen($buff);
+
+            if ($maxSize > 0 && $size > $maxSize) {
+                @fclose($out);
+                @fclose($in);
+                $this->removeFailedUpload($partFilePath);
+
+                throw new InvalidArgument\InvalidFileSizeException('File size exceeds the allowed maximum.');
+            }
+
             fwrite($out, $buff);
         }
 
@@ -366,15 +459,40 @@ class Upload implements MiddlewareInterface
         @fclose($in);
 
         // Check if file has been uploaded
-        if (!$chunks || $chunk === $chunks - 1) {
+        if (!$this->chunkedUpload || $this->chunk === $this->chunks - 1) {
+            if ($this->chunkedUpload) {
+                $this->saveDataInSession(null, 'chunk');
+            }
+
             // Strip the temp .part suffix off
-            rename($filePath.'.part', $filePath);
+            rename($partFilePath, $filePath);
             $this->processFile($filePath);
+
+            return;
         }
 
-        // Save chunked upload dir
+        // Save state of the chunked upload
+        $this->saveDataInSession([
+            'path' => $this->uploadPath,
+            'name' => $this->getFileName(),
+            'chunks' => $this->chunks,
+            'next' => $this->chunk + 1,
+        ], 'chunk');
+    }
+
+    /**
+     * Remove temp file (and obscured directory if empty) of a failed upload.
+     */
+    protected function removeFailedUpload(string $partFilePath): void
+    {
+        @unlink($partFilePath);
+
         if ($this->chunkedUpload) {
-            $this->saveDataInSession($this->uploadPath, 'chunk_path');
+            $this->saveDataInSession(null, 'chunk');
+        }
+
+        if ($this->configuration['obscure_dir']) {
+            @rmdir($this->uploadPath);
         }
     }
 

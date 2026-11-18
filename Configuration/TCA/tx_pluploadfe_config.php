@@ -60,6 +60,19 @@ return [
                 'searchable' => false,
             ],
         ],
+        'max_file_size' => [
+            'exclude' => 1,
+            'label' => 'LLL:EXT:pluploadfe/Resources/Private/Language/locallang_db.xlf:tx_pluploadfe_config.max_file_size',
+            'description' => 'LLL:EXT:pluploadfe/Resources/Private/Language/locallang_db.xlf:tx_pluploadfe_config.max_file_size.description',
+            'config' => [
+                'type' => 'input',
+                'size' => 10,
+                'max' => 20,
+                'eval' => 'trim,' . \FelixNagel\Pluploadfe\Evaluation\FileSizeEvaluation::class,
+                'placeholder' => '512M',
+                'default' => '512M',
+            ],
+        ],
         'feuser_required' => [
             'exclude' => 1,
             'label' => 'LLL:EXT:pluploadfe/Resources/Private/Language/locallang_db.xlf:tx_pluploadfe_config.feuser_required',
@@ -146,7 +159,7 @@ return [
 				upload_path, feuser_field, obscure_dir,
 
 			--div--;LLL:EXT:pluploadfe/Resources/Private/Language/locallang_db.xlf:tx_pluploadfe_config.tabs.security,
-				extensions, check_mime,
+				extensions, max_file_size, check_mime,
 
 			--div--;core.form.tabs:access,
 				--palette--;LLL:EXT:frontend/Resources/Private/Language/locallang_tca.xlf:pages.palettes.visibility;visibility,

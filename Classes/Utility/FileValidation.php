@@ -9,6 +9,7 @@ namespace FelixNagel\Pluploadfe\Utility;
  * LICENSE.txt file that was distributed with this source code.
  */
 
+use FelixNagel\Pluploadfe\Exception\InvalidArgument\InvalidConfigurationException;
 use FelixNagel\Pluploadfe\Exception\InvalidArgument\InvalidFileExtensionException;
 use FelixNagel\Pluploadfe\Statics\MimeTypes;
 use TYPO3\CMS\Core\Resource\Security\FileNameValidator;
@@ -97,6 +98,31 @@ class FileValidation
         }
 
         return $flag;
+    }
+
+    /**
+     * Checks if the given file size measurement is valid, e.g. "512M", "1G", "800K" or "1024" (bytes).
+     * Empty or "0" means no limit.
+     */
+    public static function isValidFileSizeMeasurement(string $measurement): bool
+    {
+        $measurement = trim($measurement);
+
+        return $measurement === '' || preg_match('/^\d+(\.\d+)?[KMG]?$/i', $measurement) === 1;
+    }
+
+    /**
+     * Converts a file size measurement (e.g. "512M") to bytes (0: no limit).
+     */
+    public static function getFileSizeInBytes(string $measurement): int
+    {
+        if (!self::isValidFileSizeMeasurement($measurement)) {
+            throw new InvalidConfigurationException('Invalid maximum file size configuration.');
+        }
+
+        $measurement = trim($measurement);
+
+        return $measurement === '' ? 0 : GeneralUtility::getBytesFromSizeMeasurement($measurement);
     }
 
     protected static function getExtension(string $filePath): string
