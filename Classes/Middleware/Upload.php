@@ -412,9 +412,8 @@ class Upload implements MiddlewareInterface
      */
     protected function uploadFile(): void
     {
-        // Clean the fileName for security reasons
-        $filePath = $this->uploadPath.DIRECTORY_SEPARATOR.$this->getFileName();
-        $partFilePath = $filePath.'.part';
+        // Temp file of the current upload
+        $partFilePath = $this->uploadPath.DIRECTORY_SEPARATOR.$this->getFileName().'.part';
 
         // Size of the already uploaded chunks
         $size = 0;
@@ -464,9 +463,7 @@ class Upload implements MiddlewareInterface
                 $this->saveDataInSession(null, 'chunk');
             }
 
-            // Strip the temp .part suffix off
-            rename($partFilePath, $filePath);
-            $this->processFile($filePath);
+            $this->processFile($partFilePath);
 
             return;
         }
@@ -481,11 +478,11 @@ class Upload implements MiddlewareInterface
     }
 
     /**
-     * Remove temp file (and obscured directory if empty) of a failed upload.
+     * Remove file (and obscured directory if empty) of a failed upload.
      */
-    protected function removeFailedUpload(string $partFilePath): void
+    protected function removeFailedUpload(string $filePath): void
     {
-        @unlink($partFilePath);
+        @unlink($filePath);
 
         if ($this->chunkedUpload) {
             $this->saveDataInSession(null, 'chunk');
@@ -497,14 +494,21 @@ class Upload implements MiddlewareInterface
     }
 
     /**
-     * Process uploaded file.
+     * Process uploaded file: move the temp file to its final (unique) path and validate it.
      */
-    protected function processFile(string $filePath): void
+    protected function processFile(string $partFilePath): void
     {
+        // Strip the temp suffix off, never overwrite existing files
+        $filePath = Filesystem::getUniqueFilePath($this->uploadPath.DIRECTORY_SEPARATOR.$this->getFileName());
+        if (!rename($partFilePath, $filePath)) {
+            $this->removeFailedUpload($partFilePath);
+            throw new InvalidArgumentException('Failed to store uploaded file.', 104);
+        }
+
         // We already checked if the file extension is allowed, so we need to check if the mime type is adequate.
         // If mime type is not allowed: remove file.
         if ($this->configuration['check_mime'] && !FileValidation::checkMimeType($filePath)) {
-            @unlink($filePath);
+            $this->removeFailedUpload($filePath);
             throw new InvalidArgument\InvalidMimeTypeException('File mime type is not allowed.');
         }
 

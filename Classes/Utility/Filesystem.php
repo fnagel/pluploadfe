@@ -48,6 +48,25 @@ class Filesystem
         }
     }
 
+    /**
+     * Get a file path which does not exist yet.
+     *
+     * If the file already exists, a number is appended to the file name (e.g. "file_01.jpg"), like the TYPO3 core does.
+     */
+    public static function getUniqueFilePath(string $filePath): string
+    {
+        $pathInfo = pathinfo($filePath);
+        $extension = isset($pathInfo['extension']) ? '.'.$pathInfo['extension'] : '';
+
+        $uniqueFilePath = $filePath;
+        for ($i = 1; file_exists($uniqueFilePath); ++$i) {
+            $suffix = $i <= 99 ? sprintf('%02d', $i) : bin2hex(random_bytes(4));
+            $uniqueFilePath = $pathInfo['dirname'].DIRECTORY_SEPARATOR.$pathInfo['filename'].'_'.$suffix.$extension;
+        }
+
+        return $uniqueFilePath;
+    }
+
     public static function getPublicPath(): string
     {
         return Environment::getPublicPath().'/';
