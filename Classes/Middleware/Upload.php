@@ -21,6 +21,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Http\JsonResponse;
+use TYPO3\CMS\Core\Log\LogManager;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Frontend\Authentication\FrontendUserAuthentication;
@@ -79,8 +80,17 @@ class Upload implements MiddlewareInterface
             return $this->getResponse($this->getErrorResponseContent($exception), 403);
         } catch (InvalidArgumentException $exception) {
             return $this->getResponse($this->getErrorResponseContent($exception), 410);
-        } catch (\Exception $exception) {
-            return $this->getResponse($this->getErrorResponseContent($exception), 404);
+        } catch (\Throwable $exception) {
+            // Unexpected error: log details, but do not expose them
+            GeneralUtility::makeInstance(LogManager::class)->getLogger(__CLASS__)->error(
+                'Upload failed: '.$exception->getMessage(),
+                ['exception' => $exception, 'config' => $this->uid]
+            );
+
+            return $this->getResponse(
+                $this->getErrorResponseContent(new InvalidArgumentException('Upload failed.')),
+                404
+            );
         }
     }
 
@@ -237,7 +247,7 @@ class Upload implements MiddlewareInterface
         $where .= ' AND '.$table.'.starttime <= '.$context->getPropertyFromAspect('date', 'timestamp');
         $where .= ' AND ('.$table.'.endtime = 0 OR '.$table.'.endtime > '.$context->getPropertyFromAspect('date', 'timestamp').')';
 
-        return BackendUtility::getRecord($table, $configUid, $select, $where, true);
+        return BackendUtility::getRecord($table, $configUid, $select, $where, true) ?? [];
     }
 
     /**
